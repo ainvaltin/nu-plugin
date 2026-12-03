@@ -359,7 +359,7 @@ func (exp *expr) DecodeMsgpack(dec *msgpack.Decoder) error {
 			if exp.b, err = dec.DecodeBool(); err != nil {
 				return fmt.Errorf("decode %s value: %w", exp.name, err)
 			}
-		case "FullCellPath":
+		/*case "FullCellPath":
 			return decodeMap(exp.name, dec, func(dec *msgpack.Decoder, key string) (err error) {
 				switch key {
 				case "head":
@@ -379,9 +379,9 @@ func (exp *expr) DecodeMsgpack(dec *msgpack.Decoder) error {
 		case "CellPath":
 			cp := CellPath{}
 			if err = cp.decodeMsgpack(dec, nil); err != nil {
-				return err
+				return fmt.Errorf("decode CellPath expression: %w", err)
 			}
-			exp.v.Value = cp
+			exp.v.Value = cp //*/
 		case "RowCondition", "Subexpression", "Block", "Closure", "Var", "VarDecl":
 			exp.u, err = dec.DecodeUint64()
 		case "Binary":

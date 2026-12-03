@@ -3,6 +3,9 @@ package nu
 import (
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/vmihailenco/msgpack/v5"
 )
@@ -41,7 +44,6 @@ type PathMember interface {
 	Span() Span
 
 	string() string
-	encodeMsgpack(enc *msgpack.Encoder, p *Plugin) error
 }
 
 /*
@@ -53,30 +55,30 @@ type CellPath struct {
 }
 
 func (cp CellPath) String() string {
-	s := ""
+	items := make([]string, len(cp.Members))
 	for i, v := range cp.Members {
-		if i > 0 {
-			s += "."
-		}
-		s += v.string()
+		items[i] = v.string()
 	}
-	return s
+	return "$." + strings.Join(items, ".")
 }
 
 func (cp CellPath) Length() int {
 	return len(cp.Members)
 }
 
-func (cp *CellPath) AddInteger(value uint, optional bool) {
+func (cp *CellPath) AddInteger(value uint, optional bool) *CellPath {
 	cp.Members = append(cp.Members, pathItem[uint]{value: value, optional: optional, casing: true})
+	return cp
 }
 
 func (cp *CellPath) AddIntegerSpan(value uint, optional bool, span Span) {
 	cp.Members = append(cp.Members, pathItem[uint]{value: value, optional: optional, casing: true, span: span})
 }
 
-func (cp *CellPath) AddString(value string, optional, caseSensitive bool) {
+func (cp *CellPath) AddString(value string, optional, caseSensitive bool) *CellPath {
+	// should we panic when the value is empty string?
 	cp.Members = append(cp.Members, pathItem[string]{value: value, optional: optional, casing: caseSensitive})
+	return cp
 }
 
 func (cp *CellPath) AddStringSpan(value string, optional, caseSensitive bool, span Span) {
@@ -84,47 +86,71 @@ func (cp *CellPath) AddStringSpan(value string, optional, caseSensitive bool, sp
 }
 
 func (cp *CellPath) decodeMsgpack(dec *msgpack.Decoder, p *Plugin) error {
-	key, err := decodeWrapperMap(dec)
+	s, err := dec.DecodeString()
 	if err != nil {
-		return err
+		return fmt.Errorf("decode cell-path string: %w", err)
 	}
-	if key != "members" {
-		return fmt.Errorf("expected key 'members', got %q", key)
-	}
-	return cp.decodeMembers(dec)
-}
-
-func (cp *CellPath) decodeMembers(dec *msgpack.Decoder) error {
-	cnt, err := dec.DecodeArrayLen()
-	if err != nil {
-		return fmt.Errorf("decoding CellPath member count: %w", err)
-	}
-	for idx := range cnt {
-		m, err := decodePathMember(dec)
-		if err != nil {
-			return fmt.Errorf("decode CellPath member [%d/%d]: %w", idx, cnt, err)
-		}
-		cp.Members = append(cp.Members, m)
+	if cp.Members, err = decodeCellPath(s); err != nil {
+		return fmt.Errorf("parsing cell-path members: %w", err)
 	}
 	return nil
+}
+
+func decodeCellPath(path string) ([]PathMember, error) {
+	var res []PathMember
+	path = strings.TrimPrefix(path, "$.")
+	quoted := false
+	for memLen := 0; len(path) > 0; memLen = 0 {
+		if quoted = path[0] == '"'; quoted {
+			if memLen = strings.IndexRune(path[1:], '"'); memLen == -1 {
+				return nil, fmt.Errorf("didn't find closing \" for path member: %s", path)
+			}
+			memLen += 2
+		}
+		if idx := strings.IndexRune(path[memLen:], '.'); idx == -1 {
+			memLen = len(path)
+		} else {
+			memLen += idx
+		}
+
+		name := path[:memLen]
+		if len(path) > memLen {
+			memLen++ // skip the separator dot
+		}
+		path = path[memLen:]
+
+		opt, casing := false, true
+		name = strings.TrimRightFunc(name, func(r rune) bool {
+			switch r {
+			case '!':
+				casing = false
+			case '?':
+				opt = true
+			default:
+				return false
+			}
+			return true
+		})
+
+		if u64, err := strconv.ParseUint(name, 10, 64); err == nil {
+			res = append(res, pathItem[uint]{value: uint(u64), optional: opt, casing: casing})
+		} else {
+			if quoted {
+				name = name[1 : len(name)-1]
+			}
+			res = append(res, pathItem[string]{value: name, optional: opt, casing: casing})
+		}
+	}
+
+	return res, nil
 }
 
 func (cp *CellPath) encodeMsgpack(enc *msgpack.Encoder, p *Plugin) error {
-	if err := enc.EncodeMapLen(1); err != nil {
-		return err
+	items := make([]string, len(cp.Members))
+	for i, v := range cp.Members {
+		items[i] = v.string()
 	}
-	if err := enc.EncodeString("members"); err != nil {
-		return err
-	}
-	if err := enc.EncodeArrayLen(len(cp.Members)); err != nil {
-		return err
-	}
-	for _, v := range cp.Members {
-		if err := v.encodeMsgpack(enc, p); err != nil {
-			return err
-		}
-	}
-	return nil
+	return enc.EncodeString("$." + strings.Join(items, "."))
 }
 
 type pathItem[T uint | string] struct {
@@ -135,14 +161,29 @@ type pathItem[T uint | string] struct {
 }
 
 func (pi pathItem[T]) string() string {
-	opt := ""
+	if pi.Type() == PathVariantInt {
+		s := strconv.FormatUint(uint64(pi.PathInt()), 10)
+		if pi.optional {
+			s += "?"
+		}
+		return s
+	}
+
+	s := pi.PathStr()
+	quote := ('0' <= s[0] && s[0] <= '9') || strings.ContainsFunc(s, func(r rune) bool {
+		return r == '.' || unicode.IsSpace(r)
+	})
+	if quote {
+		s = `"` + s + `"`
+	}
+	if !pi.casing {
+		s += "!"
+	}
 	if pi.optional {
-		opt = "?"
+		s += "?"
 	}
-	if !pi.casing && pi.Type() == PathVariantString {
-		opt += "!"
-	}
-	return fmt.Sprintf("%v%s", pi.value, opt)
+
+	return s
 }
 
 func (pi pathItem[T]) Type() uint {
@@ -171,95 +212,3 @@ func (pi pathItem[T]) Optional() bool { return pi.optional }
 func (pi pathItem[T]) CaseSensitive() bool { return pi.casing }
 
 func (pi pathItem[T]) Span() Span { return pi.span }
-
-func (pi pathItem[T]) encodeMsgpack(enc *msgpack.Encoder, p *Plugin) error {
-	vtyp := "String"
-	if pi.Type() == PathVariantInt {
-		vtyp = "Int"
-	}
-	if err := encodeMapStart(enc, vtyp); err != nil {
-		return err
-	}
-	if err := enc.EncodeMapLen(4); err != nil {
-		return err
-	}
-	if err := enc.EncodeString("val"); err != nil {
-		return err
-	}
-	if err := enc.Encode(pi.value); err != nil {
-		return err
-	}
-	if err := enc.EncodeString("span"); err != nil {
-		return err
-	}
-	if err := pi.span.encodeMsgpack(enc); err != nil {
-		return fmt.Errorf("encoding span: %w", err)
-	}
-	s := "Sensitive"
-	if !pi.casing {
-		s = "Insensitive"
-	}
-	if err := encodeString(enc, "casing", s); err != nil {
-		return err
-	}
-	return encodeBoolean(enc, "optional", pi.optional)
-}
-
-func decodePathMember(dec *msgpack.Decoder) (PathMember, error) {
-	itemType, err := decodeWrapperMap(dec)
-	if err != nil {
-		return nil, fmt.Errorf("decode PathMember type key: %w", err)
-	}
-	cnt, err := dec.DecodeMapLen()
-	if err != nil {
-		return nil, err
-	}
-
-	sVal, iVal, span, opt, casing := "", uint(0), Span{}, false, true
-	for idx := range cnt {
-		key, err := dec.DecodeString()
-		if err != nil {
-			return nil, fmt.Errorf("decode [%d/%d] pathItem key: %w", idx, cnt, err)
-		}
-		switch key {
-		case "val":
-			switch itemType {
-			case "Int":
-				iVal, err = dec.DecodeUint()
-			case "String":
-				sVal, err = dec.DecodeString()
-			default:
-				return nil, fmt.Errorf("unsupported CellPath val type %s", itemType)
-			}
-		case "span":
-			err = span.decodeMsgpack(dec)
-		case "optional":
-			opt, err = dec.DecodeBool()
-		case "casing":
-			var s string
-			if s, err = dec.DecodeString(); err == nil {
-				switch s {
-				case "Sensitive":
-					casing = true
-				case "Insensitive":
-					casing = false
-				default:
-					err = fmt.Errorf("unsupported value %q", s)
-				}
-			}
-		default:
-			err = errUnknownField
-		}
-		if err != nil {
-			return nil, fmt.Errorf("decoding key %q: %w", key, err)
-		}
-	}
-
-	switch itemType {
-	case "Int":
-		return pathItem[uint]{value: iVal, span: span, optional: opt, casing: casing}, nil
-	case "String":
-		return pathItem[string]{value: sVal, span: span, optional: opt, casing: casing}, nil
-	}
-	return nil, fmt.Errorf("unsupported CellPath member type %s", itemType)
-}

@@ -8,26 +8,38 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
-func Test_CellPath_Encode(t *testing.T) {
-	cp := CellPath{}
-	cp.AddStringSpan("title", false, true, Span{10, 20})
-	cp.AddInteger(2, true)
-	cp.AddStringSpan("name", false, false, Span{30, 40})
-	v := Value{Value: cp}
+func Test_CellPath_EncodeDecode(t *testing.T) {
+	testCases := []CellPath{
+		*((&CellPath{}).AddInteger(1, false)),
+		*((&CellPath{}).AddString("a", false, true)),
+		*((&CellPath{}).AddInteger(2, false).AddString("a", false, true)),
+		*((&CellPath{}).AddString("a", true, false).AddInteger(3, true)),
+		*((&CellPath{}).AddString("a.b", false, true)),
+		*((&CellPath{}).AddString("c d", false, true)),
+		*((&CellPath{}).AddString("f.col", false, false).AddString("sec col", true, true)),
+		*((&CellPath{}).AddString("4", false, true).AddString("5", false, false)),
+		*((&CellPath{}).AddInteger(1, false).AddInteger(2, true)),
+	}
 
 	p := &Plugin{}
 
-	bin, err := p.serialize(&v)
-	if err != nil {
-		t.Errorf("encoding %#v: %v", v.Value, err)
-	}
-	var dv Value
-	if err := p.deserialize(bin, &dv); err != nil {
-		t.Errorf("decoding %#v: %v", v.Value, err)
-	}
+	for _, tc := range testCases {
+		v := Value{Value: tc}
 
-	if diff := cmp.Diff(dv, v, cmpopts.EquateComparable(pathItem[uint]{}, pathItem[string]{})); diff != "" {
-		t.Errorf("encoding %T mismatch (-input +output):\n%s", v.Value, diff)
+		bin, err := p.serialize(&v)
+		if err != nil {
+			t.Errorf("encoding %#v: %v", v.Value, err)
+			continue
+		}
+		var dv Value
+		if err := p.deserialize(bin, &dv); err != nil {
+			t.Errorf("decoding %#v: %v", v.Value, err)
+			continue
+		}
+
+		if diff := cmp.Diff(dv, v, cmpopts.EquateComparable(pathItem[uint]{}, pathItem[string]{})); diff != "" {
+			t.Errorf("encoding %T mismatch (-input +output):\n%s", v.Value, diff)
+		}
 	}
 }
 
@@ -47,16 +59,16 @@ func Test_CellPath_Add(t *testing.T) {
 		expectedLength(t, cp, 1)
 		cp.AddInteger(1, true)
 		expectedLength(t, cp, 2)
-		if s := cp.String(); s != "0.1?" {
-			t.Errorf("expected path to be '0.1?', got %q", s)
+		if s := cp.String(); s != "$.0.1?" {
+			t.Errorf("expected path to be '$.0.1?', got %q", s)
 		}
 
 		cp.AddIntegerSpan(3, true, Span{Start: 1, End: 2})
 		expectedLength(t, cp, 3)
 		cp.AddIntegerSpan(2, false, Span{Start: 3, End: 4})
 		expectedLength(t, cp, 4)
-		if s := cp.String(); s != "0.1?.3?.2" {
-			t.Errorf("expected path to be '0.1?.3?.2', got %q", s)
+		if s := cp.String(); s != "$.0.1?.3?.2" {
+			t.Errorf("expected path to be '$.0.1?.3?.2', got %q", s)
 		}
 	})
 
@@ -68,7 +80,7 @@ func Test_CellPath_Add(t *testing.T) {
 		expectedLength(t, cp, 1)
 		cp.AddString("bar", true, true)
 		expectedLength(t, cp, 2)
-		if diff := cmp.Diff("foo!.bar?", cp.String()); diff != "" {
+		if diff := cmp.Diff("$.foo!.bar?", cp.String()); diff != "" {
 			t.Errorf("mismatch (-expected +actual):\n%s", diff)
 		}
 
@@ -76,7 +88,7 @@ func Test_CellPath_Add(t *testing.T) {
 		expectedLength(t, cp, 3)
 		cp.AddStringSpan("buz", true, false, Span{8, 9})
 		expectedLength(t, cp, 4)
-		if diff := cmp.Diff("foo!.bar?.zoo.buz?!", cp.String()); diff != "" {
+		if diff := cmp.Diff("$.foo!.bar?.zoo.buz!?", cp.String()); diff != "" {
 			t.Errorf("mismatch (-expected +actual):\n%s", diff)
 		}
 	})
