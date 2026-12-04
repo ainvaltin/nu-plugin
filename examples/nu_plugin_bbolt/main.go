@@ -32,7 +32,7 @@ func main() {
 					{In: types.Any(), Out: types.List(types.Custom("bbolt"))},
 				},
 				OptionalPositional: []nu.PositionalArg{
-					{Name: "file", Shape: syntaxshape.Filepath(), Desc: `Name of the Bolt database file.`},
+					{Name: "file", Shape: syntaxshape.Filepath(), Desc: `Name (absolute path) of the Bolt database file.`},
 					{Name: "path", Shape: syntaxshape.OneOf(syntaxshape.List(syntaxshape.Any()), syntaxshape.Binary(), syntaxshape.String(), syntaxshape.CellPath()), Desc: `Either bucket or key name, if not given then root bucket.`},
 				},
 				AllowMissingExamples: true,
@@ -87,6 +87,8 @@ func boltCmdHandler(ctx context.Context, call *nu.ExecCommand) error {
 	return nil
 }
 
+// todo: keep track of usage and close when DB haven't been accessed n sec (read from config)?
+// this would get rid of the requirement that garbage collection may not be disabled...
 var dbr map[string]*bbolt.DB
 
 func getDB(dbName string) (_ *bbolt.DB, err error) {

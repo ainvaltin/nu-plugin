@@ -53,7 +53,8 @@ func cmdEngineCalls() *nu.Command {
 			{Description: "Get value of an env var", Example: `npt engine GetEnvVar NU_VERSION`, Result: &nu.Value{Value: "0.111.0"}},
 			{Description: "Call closure with both input (bar) and positional argument (foo)", Example: `"bar" | npt engine EvalClosure { | arg | $arg + $in } "foo"`, Result: &nu.Value{Value: "foobar"}},
 			{Description: `List the content of directory "/usr"`, Example: "npt engine CallDecl ls /usr"},
-			{Description: "Pass named argument (switch) to command", Example: `npt engine -n {full-paths: null} CallDecl ls`},
+			{Description: `List the files matching glob"`, Example: "npt engine CallDecl ls (\"*.nu\" | into glob)"},
+			{Description: "Pass named argument (switch) to command", Example: `npt engine -n {full-paths: true} CallDecl ls`},
 		},
 		OnRun: handleCmdEngineCalls,
 	}
