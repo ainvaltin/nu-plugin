@@ -72,7 +72,7 @@ func buildError(ec *nu.ExecCommand) error {
 		Help: "this command always return error",
 	}
 	for x, v := range ec.Positional {
-		err.AddLabel(fmt.Sprintf("positional argument %d", x), v.Span)
+		err.AddLabel(fmt.Sprintf("positional argument #%d", x), v.Span)
 	}
 	for x, v := range ec.Named {
 		err.AddLabel(fmt.Sprintf("flag %q", x), v.Span)

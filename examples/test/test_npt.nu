@@ -54,7 +54,7 @@ def engine-call-tests [] {
     
     assert equal (let a = "test"; metadata $a | get span | npt engine GetSpanContents $in.start $in.end | decode) "\"test\""
 
-    assert equal ((npt engine CallDecl ls).name | sort) [Makefile, nu_plugin_bbolt, nu_plugin_npt, "test_boltval.nu", "test_npt.nu"]
+    assert equal (npt engine CallDecl ls | where type == file | get name | sort) [Makefile, nu_plugin_bbolt, nu_plugin_npt, "test_boltval.nu", "test_npt.nu"]
     let ptrn = ("*.nu" | into glob)
     assert equal ((npt engine CallDecl ls $ptrn).name | sort) ["test_boltval.nu", "test_npt.nu"]
     assert equal ((npt engine -n {full-paths: true} CallDecl ls Makefile).name) [/work/Makefile]

@@ -17,6 +17,7 @@ test:
 		/work/test_boltval.nu
 
 	podman run --rm \
+		-e NPT_LOG_PATH=/work/logs/ \
 		-v "$(PWD):/work" \
 		-w /work \
 		$(NU_IMAGE) \

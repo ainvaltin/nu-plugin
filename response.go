@@ -172,6 +172,9 @@ func (ec *ExecCommand) returnError(ctx context.Context, callErr error) error {
 		if err := ec.p.outputMsg(ctx, &callResponse{ID: ec.callID, Response: callErr}); err != nil {
 			return fmt.Errorf("sending error response to a Call: %w", err)
 		}
+		if s == nil {
+			ec.output.CompareAndSwap(nil, callErr)
+		}
 		return nil
 	case *rawStreamOut:
 		return ec.p.outputMsg(ctx, &data{ID: s.id, Data: callErr})
