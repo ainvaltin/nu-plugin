@@ -8,6 +8,7 @@
 *.so
 *.dylib
 */*/nu_plugin_bbolt
+*/*/nu_plugin_encex
 */*/nu_plugin_npt
 examples/**/input.log
 examples/**/output.log

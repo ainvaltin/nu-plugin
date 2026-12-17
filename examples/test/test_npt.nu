@@ -24,6 +24,19 @@ def error-tests [] {
     if not $failed {
         make error "expected error"
     }
+
+    mut seen = []
+    let failed = try {
+      for item in (npt error --list 2 "list error") { $seen = ($seen | append $item) }
+      false
+    } catch {|e|
+      assert equal $e.msg "list error"
+      true
+    }
+    if not $failed {
+        make error "expected error"
+    }
+    assert equal $seen [0, 1]
 }
 
 def echo-tests [] {
@@ -54,9 +67,9 @@ def engine-call-tests [] {
     
     assert equal (let a = "test"; metadata $a | get span | npt engine GetSpanContents $in.start $in.end | decode) "\"test\""
 
-    assert equal (npt engine CallDecl ls | where type == file | get name | sort) [Makefile, nu_plugin_bbolt, nu_plugin_npt, "test_boltval.nu", "test_npt.nu"]
+    assert equal (npt engine CallDecl ls | where type == file | get name | sort) [Makefile, nu_plugin_bbolt, nu_plugin_encex, nu_plugin_npt, "test_boltval.nu", "test_encex.nu", "test_npt.nu"]
     let ptrn = ("*.nu" | into glob)
-    assert equal ((npt engine CallDecl ls $ptrn).name | sort) ["test_boltval.nu", "test_npt.nu"]
+    assert equal ((npt engine CallDecl ls $ptrn).name | sort) ["test_boltval.nu", "test_encex.nu", "test_npt.nu"]
     assert equal ((npt engine -n {full-paths: true} CallDecl ls Makefile).name) [/work/Makefile]
 }
 
