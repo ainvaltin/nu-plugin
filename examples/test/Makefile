@@ -1,5 +1,5 @@
 
-NU_IMAGE ?= ghcr.io/nushell/nushell:0.117.0-bookworm
+NU_IMAGE ?= ghcr.io/nushell/nushell:0.118.0-bookworm
 
 all: clean build test
 
